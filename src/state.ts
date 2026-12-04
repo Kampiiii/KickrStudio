@@ -53,7 +53,10 @@ export interface AppState {
   lastFinished: Session | null
   ftpSuggestion: number | null
   toast: { text: string; kind: 'ok' | 'err' } | null
+  coachMsg: CoachMsg | null // aktueller Hinweis des Coachs (Sprechblase)
 }
+
+export interface CoachMsg { id: number; text: string; tone: 'info' | 'push' | 'calm' | 'praise'; ts: number }
 
 const initialState: AppState = {
   page: 'train',
@@ -80,6 +83,7 @@ const initialState: AppState = {
   lastFinished: null,
   ftpSuggestion: null,
   toast: null,
+  coachMsg: null,
 }
 
 let state: AppState = initialState

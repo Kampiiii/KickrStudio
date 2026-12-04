@@ -1,6 +1,9 @@
 // Fahransicht einer Tour: Karte mit wanderndem Punkt, Höhenprofil, Live-Werte, Modus-Umschalter
 // (Simulation = Widerstand folgt der Steigung / ERG = feste Leistung) und Schwierigkeits-Regler.
+import { useEffect } from 'react'
 import { useApp } from '../state'
+import { CoachBubble } from '../components/CoachBubble'
+import { startCoach } from '../engine/coach'
 import { pauseWorkout, resumeWorkout, setTourMode, setTourDifficulty, setTourErgTarget, setTourFollow } from '../engine/player'
 import { fmtDuration, zoneColor } from '../engine/model'
 import TourMap from '../components/TourMap'
@@ -26,6 +29,7 @@ export default function TourRideView() {
   const restKm = Math.max(0, (tour.distanceM - tr.distM) / 1000)
   const avgKmh = p.elapsed > 0 ? (tr.distM / p.elapsed) * 3.6 : 0
   const eta = avgKmh > 1 ? Math.round((restKm / avgKmh) * 3600) : null
+  useEffect(() => startCoach(), [])
 
   return (
     <div>
@@ -36,6 +40,7 @@ export default function TourRideView() {
         </div>
       )}
 
+      <CoachBubble variant="line" />
       <div className="card" style={{ marginBottom: 14, padding: 12 }}>
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8, fontSize: 13 }}>
           <b>🗺️ {tour.name}</b>

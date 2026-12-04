@@ -355,3 +355,27 @@ pre.snippet {
 .world3d-prefs select { width: auto; background: rgba(11, 15, 20, 0.62); color: #e6edf3; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 8px; padding: 4px 8px; font-size: 12px; backdrop-filter: blur(4px); cursor: pointer; }
 .world3d-prefs select option { background: #161e29; }
 .world3d-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #1d3b4f; font-weight: 600; font-size: 15px; }
+
+/* Coach: Sprechblase über dem Mitfahrer (3D) bzw. Zeile (Zahlen-Ansicht) */
+@keyframes coach-pop { from { opacity: 0; transform: var(--coach-t) scale(0.85); } to { opacity: 1; transform: var(--coach-t) scale(1); } }
+.coach-bubble3d {
+  --coach-t: translate(-50%, calc(-100% - 14px));
+  position: absolute; left: var(--coach-x, 50%); top: var(--coach-y, 50%); transform: var(--coach-t);
+  max-width: 300px; background: #ffffff; color: #13202c; border-radius: 14px; padding: 9px 13px;
+  font-size: 14px; line-height: 1.35; font-weight: 500; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+  animation: coach-pop 0.25s ease-out; pointer-events: none; z-index: 3; transition: left 0.15s linear, top 0.15s linear;
+}
+.coach-bubble3d::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -9px; border: 9px solid transparent; border-bottom: 0; border-top-color: #ffffff; }
+.world3d:not([data-coach="1"]) .coach-bubble3d { --coach-t: none; left: auto; right: 14px; top: 104px; transition: none; }
+.world3d:not([data-coach="1"]) .coach-bubble3d::after { display: none; }
+.coach-who { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; color: #2f7fb3; margin-bottom: 2px; }
+.coach-bubble3d.tone-push .coach-who { color: #d9661c; }
+.coach-bubble3d.tone-calm .coach-who { color: #3b82c4; }
+.coach-bubble3d.tone-praise .coach-who { color: #1f9d55; }
+.coach-line { display: flex; gap: 10px; align-items: center; background: var(--bg-card); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; border-left: 4px solid #2f7fb3; animation: coach-pop 0.25s ease-out; --coach-t: translate(0, 0); }
+.coach-line.tone-push { border-left-color: #f2903a; }
+.coach-line.tone-calm { border-left-color: #3b82c4; }
+.coach-line.tone-praise { border-left-color: #3ecf8e; }
+.coach-avatar { font-size: 20px; }
+.coach-controls { display: flex; gap: 6px; }
+.coach-controls select { width: auto; font-size: 12px; padding: 4px 8px; }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createWorld, type WorldHandle } from '../engine/world'
+import { CoachBubble } from './CoachBubble'
 import { loadViewPrefs, saveViewPrefs, WORLD_OPTIONS, TIME_OPTIONS, QUALITY_OPTIONS, type ViewPrefs } from '../engine/worlds'
 
 // Container für die 3D-Szene; children werden als HUD darübergelegt.
@@ -34,6 +35,7 @@ export function RideWorld3D({ children }: { children?: ReactNode }) {
       <div ref={ref} className="world3d-canvas" />
       {loading && <div className="world3d-loading">Lädt Landschaft …</div>}
       <div className="world3d-hud">{children}</div>
+      {!loading && <CoachBubble variant="3d" />}
       <div className="world3d-prefs">
         <select value={prefs.world} onChange={e => update({ world: e.target.value as ViewPrefs['world'] })} title="Strecke">
           {WORLD_OPTIONS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}

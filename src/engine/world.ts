@@ -13,8 +13,10 @@ import { nextSpeed, RIDER } from './tour'
 import { BikeRig, BIKE_WHEEL_RADIUS } from './bike'
 import { WORLDS, QUALITY, resolveTime, type WorldDef, type WorldId, type TimeId, type QualityId } from './worlds'
 import { buildSky, buildClouds, applyTime } from './atmosphere'
+import { coachRideInfo } from './coachRide'
 
 const LANE = 1.4   // Fahrspur rechts der Mittellinie
+const COACH_LANE = 0.35 // Coach fährt links neben dir (näher an der Mittellinie)
 
 // ---------- Hilfen ----------
 function mulberry32(seed: number) {
@@ -27,9 +29,20 @@ function mulberry32(seed: number) {
 }
 
 // ---------- Virtuelle Fahrt (bleibt beim Umschalten der Ansicht erhalten) ----------
-const ride = { key: '', dist: 0, v: 0, grade: 0 }
+const ride = {
+  key: '', dist: 0, v: 0, grade: 0,
+  coach: { active: false, dist: 0, v: 0, sync: '', label: '' },
+  lastFrameAt: 0, // wann die 3D-Szene zuletzt gezeichnet hat (Coach-Tipps zum Abstand nur bei sichtbarer Welt)
+}
 export function rideInfo() {
-  return { distM: ride.dist, speedKmh: ride.v * 3.6, gradePct: ride.grade }
+  const c = ride.coach
+  return {
+    distM: ride.dist, speedKmh: ride.v * 3.6, gradePct: ride.grade,
+    // Abstand zum Coach in m: > 0 = du liegst vorn
+    coachGapM: c.active ? ride.dist - c.dist : null,
+    coachLabel: c.active ? c.label : '',
+    worldVisible: performance.now() - ride.lastFrameAt < 1500,
+  }
 }
 
 // ---------- Kurs ----------
@@ -348,6 +361,16 @@ export function createWorld(container: HTMLElement, opts: WorldOptions): WorldHa
   // ---------- Modelle laden ----------
   const bike = new BikeRig()
   scene.add(bike.group)
+  // Coach: eigenes Rad in Orange/Grau, darüber ein Namensschild
+  const coachBike = new BikeRig({ frame: '#2f3a48', jersey: '#f2903a', shorts: '#1d232b', skin: '#d9a27c', helmet: '#f2903a' })
+  coachBike.group.visible = false
+  scene.add(coachBike.group)
+  const coachTag = textSprite('Coach', 1.6)
+  coachTag.sprite.visible = false
+  scene.add(coachTag.sprite)
+  let coachCrank = 1.3, coachWheel = 0, coachEffort = 0
+  const coachHead = new THREE.Vector3()
+  const bubbleHost = container.parentElement
   const bin = Uint8Array.from(atob(sceneryUrl.split(',')[1]), ch => ch.charCodeAt(0))
   new GLTFLoader().parse(bin.buffer, '', gltf => {
     if (disposed) return
@@ -482,6 +505,47 @@ export function createWorld(container: HTMLElement, opts: WorldOptions): WorldHa
     bike.group.lookAt(bx + bt.x, by + ride.grade / 100, bz + bt.z)
     bike.update(crank, wheelAngle, effort)
 
+    // ---------- Coach als Mitfahrer ----------
+    const ci = st.settings ? coachRideInfo(p, st.settings) : null
+    const c = ride.coach
+    if (ci && ci.resyncKey !== 'none') {
+      // neuer Abschnitt (Ziel-Watt) oder neue Fahrt → Coach startet neben dir
+      if (!c.active || c.sync !== ci.resyncKey + key) { c.dist = ride.dist; c.v = ride.v; c.sync = ci.resyncKey + key }
+      c.active = true
+      c.label = ci.label
+      const cGrade = gradeAt(c.dist)
+      c.v = p.status === 'paused' ? 0 : nextSpeed(c.v, p.status === 'riding' ? ci.power : 0, cGrade, mass, dt)
+      c.dist += c.v * dt
+      const cCad = p.status === 'riding' && ci.power > 0 ? ci.cadence : 0
+      coachEffort += ((cCad > 0 ? 1 : 0) - coachEffort) * Math.min(1, dt * 2)
+      coachCrank = (coachCrank + dt * cCad / 60 * Math.PI * 2) % (Math.PI * 2)
+      coachWheel = (coachWheel + c.v * dt / BIKE_WHEEL_RADIUS) % (Math.PI * 2)
+      const { p: qp, t: qt, r: qr } = frameAt(c.dist)
+      const qx = qp.x + qr.x * COACH_LANE, qz = qp.z + qr.z * COACH_LANE
+      const qy = roadY(qx, qz)
+      coachBike.group.visible = true
+      coachBike.group.position.set(qx, qy, qz)
+      coachBike.group.lookAt(qx + qt.x, qy + cGrade / 100, qz + qt.z)
+      coachBike.update(coachCrank, coachWheel, coachEffort)
+      coachTag.sprite.visible = true
+      coachTag.sprite.position.set(qx, qy + 2.05, qz)
+      // Bildschirmposition des Kopfes für die Sprechblase (CSS-Variablen am .world3d-Element)
+      coachHead.set(qx, qy + 2.4, qz).project(camera)
+      const onScreen = coachHead.z < 1 && Math.abs(coachHead.x) < 1.1 && Math.abs(coachHead.y) < 1.1
+      if (bubbleHost) {
+        bubbleHost.dataset.coach = onScreen ? '1' : '0'
+        if (onScreen) {
+          bubbleHost.style.setProperty('--coach-x', `${((coachHead.x + 1) / 2 * 100).toFixed(1)}%`)
+          bubbleHost.style.setProperty('--coach-y', `${((1 - coachHead.y) / 2 * 100).toFixed(1)}%`)
+        }
+      }
+    } else {
+      c.active = false
+      coachBike.group.visible = false
+      coachTag.sprite.visible = false
+      if (bubbleHost) bubbleHost.dataset.coach = '0'
+    }
+
     // Kilometertafeln: nächste Gesamtstrecke an dieser Stelle
     for (const m of markers) {
       let total = Math.floor(ride.dist / L) * L + m.s
@@ -506,6 +570,7 @@ export function createWorld(container: HTMLElement, opts: WorldOptions): WorldHa
     if (clouds) { clouds.group.position.set(camera.position.x, 0, camera.position.z); clouds.group.rotation.y = time * 0.002 }
 
     renderer.render(scene, camera)
+    ride.lastFrameAt = now
   }
   raf = requestAnimationFrame(frame)
 
@@ -522,6 +587,8 @@ export function createWorld(container: HTMLElement, opts: WorldOptions): WorldHa
         for (const mt of mats) { (mt as THREE.MeshBasicMaterial).map?.dispose(); mt.dispose() }
       })
       bike.dispose()
+      coachBike.dispose()
+      if (bubbleHost) bubbleHost.dataset.coach = '0'
       renderer.dispose()
       renderer.domElement.remove()
     },

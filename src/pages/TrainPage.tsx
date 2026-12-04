@@ -14,6 +14,9 @@ import SummaryView from '../components/SummaryView'
 import TrainerCard from '../components/TrainerCard'
 import { RideWorld3D } from '../components/RideWorld3D'
 import { rideInfo } from '../engine/world'
+import { CoachBubble } from '../components/CoachBubble'
+import { startCoach, getCoachTalk, setCoachTalk, COACH_TALK_LABEL, type CoachTalk } from '../engine/coach'
+import { getCoachRideMode, setCoachRideMode, currentCoachRide, COACH_RIDE_LABEL, type CoachRideMode } from '../engine/coachRide'
 
 function todayIso(): string {
   const d = new Date()
@@ -199,6 +202,10 @@ function RidingView() {
   const [view3d, setView3d] = useState(() => { try { return localStorage.getItem('ks-view3d') === '1' } catch { return false } })
   const toggleView = () => setView3d(v => { try { localStorage.setItem('ks-view3d', v ? '0' : '1') } catch { /* ohne Speicher */ } return !v })
   const virt = rideInfo()
+  useEffect(() => startCoach(), [])
+  const [talk, setTalk] = useState<CoachTalk>(getCoachTalk)
+  const [coachMode, setCoachMode] = useState<CoachRideMode>(getCoachRideMode)
+  const gap = virt.coachGapM == null ? null : Math.round(virt.coachGapM)
 
   return (
     <div>
@@ -244,8 +251,22 @@ function RidingView() {
             <div className="value">{virt.speedKmh.toFixed(1)}</div>
             <div className="sub">km/h · {(virt.distM / 1000).toFixed(2)} km · {virt.gradePct >= 0 ? '+' : ''}{virt.gradePct.toFixed(1)} %</div>
           </div>
+          {gap != null ? (
+            <div className="hud-tile" title={`Coach fährt: ${virt.coachLabel}`}>
+              <div className="label">Coach</div>
+              <div className="value" style={{ color: gap >= 0 ? 'var(--accent)' : 'var(--orange)' }}>{gap > 0 ? '+' : gap < 0 ? '−' : ''}{Math.abs(gap)}</div>
+              <div className="sub">m {gap > 0 ? 'vorn' : gap < 0 ? 'zurück' : 'gleichauf'} · {virt.coachLabel}</div>
+            </div>
+          ) : coachMode === 'best' && (
+            <div className="hud-tile">
+              <div className="label">Coach</div>
+              <div className="sub" style={{ maxWidth: 150 }}>{currentCoachRide()?.label === 'lädt …' ? 'lädt Bestleistung …' : 'Noch keine vollständige Fahrt dieses Programms – der Coach fährt ab dem nächsten Mal mit.'}</div>
+            </div>
+          )}
         </RideWorld3D>
       ) : (
+      <>
+      <CoachBubble variant="line" />
       <div className="tile-grid" style={{ marginBottom: 14 }}>
         <div className="tile hero">
           <div className="zonebar" style={{ background: zoneColor(pctOfFtp, settings!.powerZones) }} />
@@ -274,6 +295,7 @@ function RidingView() {
           <div className="sub">{live.kj} kJ</div>
         </div>
       </div>
+      </>
       )}
 
       {isFreeride && (
@@ -298,6 +320,18 @@ function RidingView() {
           <button className="btn" onClick={skipSegment}>⏭ Segment überspringen</button>
         </>}
         <div style={{ flex: 1 }} />
+        <div className="coach-controls">
+          <select value={talk} title="Hinweise des Coachs während der Fahrt"
+            onChange={e => { const t = e.target.value as CoachTalk; setCoachTalk(t); setTalk(t) }}>
+            {(Object.keys(COACH_TALK_LABEL) as CoachTalk[]).map(k => <option key={k} value={k}>{COACH_TALK_LABEL[k]}</option>)}
+          </select>
+          {view3d && (
+            <select value={coachMode} title="Wie der Coach in der 3D-Ansicht mitfährt"
+              onChange={e => { const m = e.target.value as CoachRideMode; setCoachRideMode(m); setCoachMode(m) }}>
+              {(Object.keys(COACH_RIDE_LABEL) as CoachRideMode[]).map(k => <option key={k} value={k}>Mitfahrer: {COACH_RIDE_LABEL[k]}</option>)}
+            </select>
+          )}
+        </div>
         <button className="btn small" onClick={toggleView}>{view3d ? '🔢 Zahlen-Ansicht' : '🏞 3D-Ansicht'}</button>
         <EndButton />
       </div>
