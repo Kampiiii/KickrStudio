@@ -1,6 +1,8 @@
-// Strecken, Tageszeiten und Grafikstufen für die 3D-Ansicht (Vorlage: WaterRowerStudio).
-// Jede Strecke ist ein geschlossener Rundkurs. Die Straße folgt einer sanften Höhenfunktion `road(x, z)`; das Gelände
-// liegt neben der Straße zunächst auf derselben Höhe und steigt mit dem Abstand zur Straße an (Hügel, Berge).
+// Landschaften, Tageszeiten und Grafikstufen für die 3D-Ansicht (Vorlage: WaterRowerStudio).
+// Die Strecke ist endlos (course.ts). Die Straße folgt einer sanften Höhenfunktion `road(x, z)`; das Gelände liegt
+// neben der Straße zunächst auf derselben Höhe und steigt mit dem Abstand zur Straße an (Hügel, Berge).
+import { fbm, ridged, vnoise } from './noise'
+import type { CourseShape, ZoneType } from './course'
 
 export type WorldId = 'hills' | 'forest' | 'alps'
 export type TimeId = 'auto' | 'morning' | 'noon' | 'evening' | 'night'
@@ -11,72 +13,59 @@ export const smooth = (a: number, b: number, x: number) => { const t = Math.min(
 export interface WorldDef {
   id: WorldId
   name: string
-  loopM: number                       // Kurslänge (Vielfaches von 1000 m → Kilometertafeln passen)
   roadHalf: number                    // halbe Straßenbreite
-  rx: number; rz: number              // Grundform (Ellipse) vor dem Skalieren auf loopM
-  wobble: [number, number, number][]  // Amplitude, Frequenz, Phase für Kurven
-  road: (x: number, z: number) => number                // Straßenhöhe (Steigungen höchstens ~6 %)
+  course: CourseShape                 // Kurven der Straße
+  zones: Partial<Record<ZoneType, number>>  // Häufigkeit der Abschnitte
+  road: (x: number, z: number) => number                // Straßenhöhe (Steigungen meist unter 6 %)
   height: (x: number, z: number, d: number) => number   // Gelände über der Straßenhöhe, d = Abstand zur Straße
   colors: { verge: string; grass: string; grassDark: string; rock: string; snow: string }
   rockLine: number                    // ab dieser Höhe über der Straße Fels
   snowLine: number                    // absolute Schneegrenze
-  trees: { perM: number; maxDist: number; maxHeight: number; mix: { PineTree: number; LeafTree: number; BirchTree: number } }
-  rocks: number
+  // Bäume je m²: nah an der Straße (× Abschnitt) und weiter weg (in Waldflecken)
+  trees: { near: number; far: number; patch: number; maxHeight: number; mix: { PineTree: number; LeafTree: number; BirchTree: number } }
   fogScale: number                    // Sichtweite
 }
 
-// Weiche Hügel, Wertebereich ungefähr 0…1
-function hills(x: number, z: number, seed: number) {
-  return (9 * (Math.sin(x * 0.009 + 0.4 + seed) * Math.cos(z * 0.011 - 0.8 + seed * 0.7) + 1) +
-    5 * Math.sin(x * 0.023 + 1.3 + seed * 1.3) * Math.sin(z * 0.019 + 0.7 - seed) +
-    2 * Math.sin(x * 0.061 - z * 0.047 + seed * 2.1)) / 25
-}
-// Kantige Grate für Berge, Wertebereich 0…1
-function ridges(x: number, z: number) {
-  const r1 = 1 - Math.abs(Math.sin(x * 0.0065 + Math.cos(z * 0.004) * 1.7))
-  const r2 = 1 - Math.abs(Math.sin(z * 0.0083 - x * 0.0031 + 0.9))
-  const r3 = 1 - Math.abs(Math.sin((x + z) * 0.019 + 0.4))
-  return Math.min(1, 0.5 * r1 * r1 + 0.35 * r2 * r2 + 0.15 * r3)
-}
-
-// Flacher Streifen neben der Straße (breiter als ein Geländeraster, damit keine Hügelkante die Straße schneidet),
-// danach Anstieg auf Grundhöhe + Hügel
-const terrain = (flat: number, riseLen: number, base: number, amp: number, seed: number) =>
-  (x: number, z: number, d: number) => smooth(flat, flat + riseLen, d) * (base + amp * hills(x, z, seed))
+// Flacher Streifen neben der Straße, danach Anstieg auf Grundhöhe + Hügel
+const terrain = (flat: number, riseLen: number, base: number, amp: number, seed: number, scale = 260) =>
+  (x: number, z: number, d: number) => smooth(flat, flat + riseLen, d) * (base + amp * Math.max(0, fbm(x / scale, z / scale, seed) * 1.5 - 0.25))
 
 export const WORLDS: Record<WorldId, WorldDef> = {
   hills: {
-    id: 'hills', name: 'Hügelland', loopM: 6000, roadHalf: 3.2, rx: 1150, rz: 640,
-    wobble: [[0.1, 3, 0.5], [0.06, 5, 1.7], [0.03, 9, 0.2]],
-    road: (x, z) => 10 * Math.sin(x * 0.0021 + 0.5) * Math.cos(z * 0.0026 - 0.3) + 4 * Math.sin(x * 0.0047 + z * 0.0031 + 1.1),
-    height: terrain(22, 140, 4, 28, 0),
+    id: 'hills', name: 'Hügelland', roadHalf: 3.2,
+    course: { maxTurnDeg: 70, wiggleM: 420, minRadius: 55 },
+    zones: { meadow: 2, fields: 3, village: 2, forest: 1.5, lake: 1, windpark: 1.2 },
+    road: (x, z) => 44 * (fbm(x / 900, z / 900, 11, 2) - 0.5) + 5 * (vnoise(x / 260, z / 260, 12) - 0.5),
+    height: terrain(22, 140, 4, 28, 3),
     colors: { verge: '#8d8a72', grass: '#6f9a4a', grassDark: '#4d7a38', rock: '#8b8b80', snow: '#f4f6f8' },
     rockLine: 30, snowLine: 999,
-    trees: { perM: 1.2, maxDist: 380, maxHeight: 45, mix: { PineTree: 0.2, LeafTree: 0.55, BirchTree: 0.25 } },
-    rocks: 160, fogScale: 1,
+    trees: { near: 0.003, far: 0.002, patch: 0.47, maxHeight: 45, mix: { PineTree: 0.2, LeafTree: 0.55, BirchTree: 0.25 } },
+    fogScale: 1,
   },
   forest: {
-    id: 'forest', name: 'Waldrunde', loopM: 5000, roadHalf: 3.0, rx: 900, rz: 620,
-    wobble: [[0.14, 4, 0.3], [0.07, 7, 1.0], [0.04, 11, 2.2]],
-    road: (x, z) => 5 * Math.sin(x * 0.0024 + 1.3) * Math.cos(z * 0.0021 + 0.4) + 2 * Math.sin(z * 0.0053 - 0.6),
-    height: terrain(20, 120, 3, 22, 2.3),
+    id: 'forest', name: 'Waldland', roadHalf: 3.0,
+    course: { maxTurnDeg: 70, wiggleM: 300, minRadius: 40 },
+    zones: { forest: 4, meadow: 1.5, village: 1.5, lake: 1.5, fields: 0.8 },
+    road: (x, z) => 22 * (fbm(x / 750, z / 750, 21, 2) - 0.5) + 3 * (vnoise(x / 220, z / 220, 22) - 0.5),
+    height: terrain(20, 120, 3, 22, 7),
     colors: { verge: '#7c7560', grass: '#5f8f42', grassDark: '#3f6c30', rock: '#857f74', snow: '#f4f6f8' },
     rockLine: 30, snowLine: 999,
-    trees: { perM: 3.2, maxDist: 320, maxHeight: 50, mix: { PineTree: 0.55, LeafTree: 0.25, BirchTree: 0.2 } },
-    rocks: 120, fogScale: 0.85,
+    trees: { near: 0.0045, far: 0.0035, patch: 0.36, maxHeight: 50, mix: { PineTree: 0.55, LeafTree: 0.25, BirchTree: 0.2 } },
+    fogScale: 0.85,
   },
   alps: {
-    id: 'alps', name: 'Alpental', loopM: 8000, roadHalf: 3.2, rx: 1500, rz: 520,
-    wobble: [[0.08, 3, 2.0], [0.06, 7, 0.4], [0.03, 12, 1.4]],
-    road: (x, z) => 26 * Math.sin(x * 0.0016 + 0.9) * Math.cos(z * 0.0019 - 0.2) + 6 * Math.sin(x * 0.0041 - z * 0.0027),
+    id: 'alps', name: 'Alpental', roadHalf: 3.2,
+    course: { maxTurnDeg: 55, wiggleM: 550, minRadius: 60 },
+    zones: { meadow: 2.5, forest: 2.5, village: 1.5, lake: 1.2 },
+    road: (x, z) => 100 * (fbm(x / 1600, z / 1600, 31, 2) - 0.5) + 8 * (vnoise(x / 320, z / 320, 32) - 0.5),
     height: (() => {
-      const base = terrain(22, 160, 8, 26, 5.2)
-      return (x: number, z: number, d: number) => base(x, z, d) + smooth(180, 520, d) * (60 + 260 * ridges(x, z)) * (0.75 + 0.25 * smooth(520, 900, d))
+      const base = terrain(22, 160, 8, 26, 13)
+      return (x: number, z: number, d: number) => base(x, z, d) + smooth(180, 520, d) * (60 + 300 * ridged(x / 900, z / 900, 17)) * (0.75 + 0.25 * smooth(520, 900, d))
     })(),
     colors: { verge: '#8a8678', grass: '#5b7f44', grassDark: '#3d5f33', rock: '#77756f', snow: '#f2f5f8' },
     rockLine: 70, snowLine: 230,
-    trees: { perM: 1.6, maxDist: 420, maxHeight: 90, mix: { PineTree: 0.85, LeafTree: 0.0, BirchTree: 0.15 } },
-    rocks: 320, fogScale: 1.6,
+    trees: { near: 0.0024, far: 0.0022, patch: 0.45, maxHeight: 90, mix: { PineTree: 0.85, LeafTree: 0.0, BirchTree: 0.15 } },
+    fogScale: 1.6,
   },
 }
 
@@ -134,7 +123,7 @@ export const QUALITY: Record<QualityId, QualityDef> = {
   low: { antialias: false, maxPixelRatio: 0.75, treeFactor: 0.4, adaptive: false, clouds: false },
 }
 
-export const WORLD_OPTIONS: [WorldId, string][] = [['hills', 'Hügelland · 6 km'], ['forest', 'Waldrunde · 5 km'], ['alps', 'Alpental · 8 km']]
+export const WORLD_OPTIONS: [WorldId, string][] = [['hills', 'Hügelland'], ['forest', 'Waldland'], ['alps', 'Alpental']]
 export const TIME_OPTIONS: [TimeId, string][] = [['auto', 'Tageszeit: wie draußen'], ['morning', 'Morgen'], ['noon', 'Mittag'], ['evening', 'Abend'], ['night', 'Nacht']]
 export const QUALITY_OPTIONS: [QualityId, string][] = [['auto', 'Grafik: automatisch'], ['high', 'Grafik: hoch'], ['normal', 'Grafik: normal'], ['low', 'Grafik: sparsam']]
 
