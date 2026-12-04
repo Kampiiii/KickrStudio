@@ -341,3 +341,17 @@ pre.snippet {
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- 3D-Ansicht ---------- */
+.world3d { position: relative; height: max(380px, calc(100vh - 380px)); border-radius: var(--radius); overflow: hidden; margin-bottom: 14px; background: #cfe3ee; border: 1px solid var(--border); }
+.world3d-canvas { position: absolute; inset: 0; }
+.world3d-hud { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; gap: 10px; flex-wrap: wrap; pointer-events: none; }
+.hud-tile { background: rgba(11, 15, 20, 0.62); backdrop-filter: blur(4px); border-radius: 10px; padding: 8px 14px; min-width: 104px; }
+.hud-tile .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; color: #b8c4d2; }
+.hud-tile .value { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; font-family: var(--font-num); color: #fff; }
+.hud-tile .sub { font-size: 11.5px; color: #b8c4d2; font-variant-numeric: tabular-nums; }
+.hud-tile.hero .value { font-size: 44px; }
+.world3d-prefs { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.world3d-prefs select { width: auto; background: rgba(11, 15, 20, 0.62); color: #e6edf3; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 8px; padding: 4px 8px; font-size: 12px; backdrop-filter: blur(4px); cursor: pointer; }
+.world3d-prefs select option { background: #161e29; }
+.world3d-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #1d3b4f; font-weight: 600; font-size: 15px; }

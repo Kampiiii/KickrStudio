@@ -12,6 +12,8 @@ import { runCloudSync } from '../engine/cloudSync'
 import WorkoutGraph from '../components/WorkoutGraph'
 import SummaryView from '../components/SummaryView'
 import TrainerCard from '../components/TrainerCard'
+import { RideWorld3D } from '../components/RideWorld3D'
+import { rideInfo } from '../engine/world'
 
 function todayIso(): string {
   const d = new Date()
@@ -194,6 +196,10 @@ function RidingView() {
     return { avg, kj }
   }, [p.samples.length])
 
+  const [view3d, setView3d] = useState(() => { try { return localStorage.getItem('ks-view3d') === '1' } catch { return false } })
+  const toggleView = () => setView3d(v => { try { localStorage.setItem('ks-view3d', v ? '0' : '1') } catch { /* ohne Speicher */ } return !v })
+  const virt = rideInfo()
+
   return (
     <div>
       {app.dataStale && <div className="banner">⚠ Keine Daten vom Trainer seit &gt;5 s — Verbindung prüfen.</div>}
@@ -211,6 +217,35 @@ function RidingView() {
         <WorkoutGraph steps={p.steps} zones={settings!.powerZones} elapsed={p.elapsed} samples={p.samples} ftp={ftp} height={110} />
       </div>
 
+      {view3d ? (
+        <RideWorld3D>
+          <div className="hud-tile hero">
+            <div className="label">Leistung</div>
+            <div className="value" style={{ color: displayPower != null ? zoneColor(pctOfFtp, settings!.powerZones) : undefined }}>{displayPower ?? '–'}</div>
+            <div className="sub">Ziel {p.currentTarget} W · {Math.round(pctOfFtp)} % FTP</div>
+          </div>
+          <div className="hud-tile">
+            <div className="label">Trittfrequenz</div>
+            <div className="value">{telemetry.cadence ?? '–'}</div>
+            <div className="sub">rpm</div>
+          </div>
+          <div className="hud-tile">
+            <div className="label">Herzfrequenz</div>
+            <div className="value" style={{ color: telemetry.hr != null ? 'var(--red)' : undefined }}>{telemetry.hr ?? '–'}</div>
+            <div className="sub">{hrPct != null ? `${Math.round(hrPct)} % HFmax` : 'bpm'}</div>
+          </div>
+          <div className="hud-tile">
+            <div className="label">{step?.label || 'Segment'}</div>
+            <div className="value">{fmtDuration(stepRemain)}</div>
+            <div className="sub">{nextStep ? `Danach: ${nextStep.freeride ? 'frei' : Math.round(nextStep.startPct) + ' %'}` : 'Letztes Segment'}</div>
+          </div>
+          <div className="hud-tile" title="Virtuelle Strecke: aus Leistung, Gewicht und Steigung berechnet">
+            <div className="label">Tempo · Strecke</div>
+            <div className="value">{virt.speedKmh.toFixed(1)}</div>
+            <div className="sub">km/h · {(virt.distM / 1000).toFixed(2)} km · {virt.gradePct >= 0 ? '+' : ''}{virt.gradePct.toFixed(1)} %</div>
+          </div>
+        </RideWorld3D>
+      ) : (
       <div className="tile-grid" style={{ marginBottom: 14 }}>
         <div className="tile hero">
           <div className="zonebar" style={{ background: zoneColor(pctOfFtp, settings!.powerZones) }} />
@@ -239,6 +274,7 @@ function RidingView() {
           <div className="sub">{live.kj} kJ</div>
         </div>
       </div>
+      )}
 
       {isFreeride && (
         <div className="card" style={{ marginBottom: 14 }}>
@@ -262,6 +298,7 @@ function RidingView() {
           <button className="btn" onClick={skipSegment}>⏭ Segment überspringen</button>
         </>}
         <div style={{ flex: 1 }} />
+        <button className="btn small" onClick={toggleView}>{view3d ? '🔢 Zahlen-Ansicht' : '🏞 3D-Ansicht'}</button>
         <EndButton />
       </div>
     </div>
